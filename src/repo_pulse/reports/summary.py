@@ -13,7 +13,7 @@ from rich.table import Table
 from repo_pulse import gh
 from repo_pulse.metrics import Clock, is_at_or_after, summarize
 from repo_pulse.models import PullRequest, Release, RepoSummary
-from repo_pulse.render import age_cell, age_fields
+from repo_pulse.render import age_cell, age_fields, gh_text
 from repo_pulse.reports._common import (
     JsonOpt,
     RepoArg,
@@ -87,19 +87,19 @@ def summary_table(summary: RepoSummary, now: datetime, title: str, *, limit_reac
     pr = summary.oldest_open_pr
     table.add_row(
         "Oldest open PR",
-        f"#{pr.number} {pr.title} ({age_cell(pr.created_at, now)})" if pr else "-",
+        gh_text(f"#{pr.number} {pr.title} ({age_cell(pr.created_at, now)})") if pr else "-",
     )
 
     latest = summary.latest_release
     table.add_row(
         "Latest release",
-        f"{latest.tag} ({age_cell(latest.released_at, now)})" if latest else "-",
+        gh_text(f"{latest.tag} ({age_cell(latest.released_at, now)})") if latest else "-",
     )
 
     newer = summary.newer_unreleased
     table.add_row(
         "Newer pre-release/draft",
-        f"{newer.tag} {release_status(newer)} ({age_cell(newer.released_at, now)})"
+        gh_text(f"{newer.tag} {release_status(newer)} ({age_cell(newer.released_at, now)})")
         if newer
         else "-",
     )

@@ -262,3 +262,28 @@ def test_invalid_since_is_a_usage_error_before_gh_runs(command, value, fixed_clo
     assert "Invalid value for '--since'" in result.output
     assert "Traceback" not in result.output
     assert fake.calls == []
+
+
+# --- GitHub text is shown literally, never parsed as rich markup ---------------
+
+MARKUP_TITLE = "Fix [/bold] closing tag"  # an unmatched closing tag made rich raise MarkupError
+
+
+def test_prs_table_shows_markup_in_a_title_literally(fixed_clock) -> None:
+    prs = [{"number": 7, "title": MARKUP_TITLE, "author": {"login": "[b]mallory"},
+            "createdAt": "2026-01-15T09:00:00Z", "reviewDecision": "",
+            "url": "https://github.com/acme/widgets/pull/7"}]
+    result = invoke(FakeGh(stdout=json.dumps(prs)), fixed_clock, "prs", "acme/widgets")
+    assert result.exit_code == 0, result.output
+    assert MARKUP_TITLE in result.output
+    assert "[b]mallory" in result.output
+
+
+def test_releases_table_shows_markup_in_a_name_literally(fixed_clock) -> None:
+    releases = [{"tagName": "v1.0.0[/i]", "name": MARKUP_TITLE,
+                 "createdAt": "2026-01-15T09:00:00Z", "publishedAt": "2026-01-15T09:00:00Z",
+                 "isLatest": True, "isPrerelease": False, "isDraft": False}]
+    result = invoke(FakeGh(stdout=json.dumps(releases)), fixed_clock, "releases", "acme/widgets")
+    assert result.exit_code == 0, result.output
+    assert MARKUP_TITLE in result.output
+    assert "v1.0.0[/i]" in result.output

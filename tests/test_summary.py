@@ -470,3 +470,19 @@ def test_summary_invalid_since_is_a_usage_error_before_gh_runs(value, fixed_cloc
     assert result.exit_code == 2
     assert "Invalid value for '--since'" in result.output
     assert fake.calls == []
+
+
+def test_summary_table_shows_markup_in_github_text_literally(fixed_clock) -> None:
+    # An unmatched closing tag in a title made rich raise MarkupError; tags too.
+    title = "Fix [/bold] closing tag"
+    prs = [{**pr_json(7, "2026-01-15T09:00:00Z"), "title": title}]
+    latest = {"tagName": "v2[/i]", "name": "", "createdAt": "2026-01-12T12:00:00Z",
+              "publishedAt": "2026-01-12T12:00:00Z", "isPrerelease": False, "isDraft": False}
+    newer = [release_json("v3-rc[red]1", "2026-01-15T11:00:00Z", pre=True)]
+    fake = routed(json.dumps(prs), json.dumps(newer), json.dumps(latest))
+    result = invoke(fake, fixed_clock, "summary", "acme/widgets")
+    assert result.exit_code == 0, result.output
+    rows = table_rows(result.output)
+    assert rows["Oldest open PR"] == f"#7 {title} (3h)"
+    assert rows["Latest release"] == "v2[/i] (3d)"
+    assert rows["Newer pre-release/draft"] == "v3-rc[red]1 pre-release (1h)"

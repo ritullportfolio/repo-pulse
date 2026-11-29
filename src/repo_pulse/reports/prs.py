@@ -13,7 +13,7 @@ from rich.table import Table
 from repo_pulse import gh
 from repo_pulse.metrics import Clock, is_at_or_after
 from repo_pulse.models import PullRequest
-from repo_pulse.render import age_cell, age_fields, render_report
+from repo_pulse.render import age_cell, age_fields, gh_text, render_report
 from repo_pulse.reports._common import (
     JsonOpt,
     RepoArg,
@@ -73,10 +73,10 @@ def prs_table(prs: Sequence[PullRequest], now: datetime, title: str) -> Table:
     for pr in prs:
         table.add_row(
             str(pr.number),
-            pr.title,
-            pr.author,
+            gh_text(pr.title),
+            gh_text(pr.author),
             age_cell(pr.created_at, now),
-            review_label(pr.review_decision),
+            gh_text(review_label(pr.review_decision)),  # unknown decisions pass through
         )
     return table
 
