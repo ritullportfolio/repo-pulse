@@ -140,17 +140,27 @@ def test_default_runner_does_not_use_shell(monkeypatch: pytest.MonkeyPatch) -> N
 VIEW_FIELDS = "tagName,name,publishedAt,createdAt,isPrerelease,isDraft"
 
 
-def test_list_prs_oldest_first_adds_sort_search(fake_gh: FakeGh) -> None:
-    gh.list_prs("acme/widgets", limit=1, runner=fake_gh, oldest_first=True)
+def test_list_prs_sort_adds_sort_search(fake_gh: FakeGh) -> None:
+    gh.list_prs("acme/widgets", limit=1, runner=fake_gh, sort="created-asc")
     assert fake_gh.calls[0][-2:] == ["--search", "sort:created-asc"]
 
 
-def test_list_prs_oldest_first_with_cutoff_combines_one_search(fake_gh: FakeGh) -> None:
-    cutoff = datetime(2026, 1, 14, 12, 0, tzinfo=timezone.utc)
-    gh.list_prs("acme/widgets", cutoff=cutoff, runner=fake_gh, oldest_first=True)
+def test_list_prs_exact_cutoff_searches_to_the_second(fake_gh: FakeGh) -> None:
+    # GitHub search honours a time; seconds are truncated, so the search is
+    # inclusive and callers still trim locally.
+    cutoff = datetime(2026, 1, 14, 17, 30, 5, 700000, tzinfo=timezone(timedelta(hours=5)))
+    gh.list_prs("acme/widgets", cutoff=cutoff, runner=fake_gh, exact_cutoff=True,
+                sort="created-desc")
     call = fake_gh.calls[0]
     assert call.count("--search") == 1
-    assert call[-1] == "created:>=2026-01-14 sort:created-asc"
+    assert call[-1] == "created:>=2026-01-14T12:30:05Z sort:created-desc"
+
+
+def test_list_prs_defaults_keep_the_date_only_search(fake_gh: FakeGh) -> None:
+    # `prs` doesn't opt in, so its gh arguments are unchanged.
+    cutoff = datetime(2026, 1, 14, 12, 0, tzinfo=timezone.utc)
+    gh.list_prs("acme/widgets", cutoff=cutoff, runner=fake_gh)
+    assert fake_gh.calls[0][-2:] == ["--search", "created:>=2026-01-14"]
 
 
 def test_latest_release_builds_expected_command(release_view_json: str) -> None:

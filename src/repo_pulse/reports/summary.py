@@ -112,27 +112,29 @@ def fetch_open_prs(
     """Up to `limit` open PRs since `cutoff`, newest first, plus whether there were more,
     plus the oldest open PR when the list was cut short (else None: it's in the list).
 
-    Fetches limit + 1 to tell "exactly limit" from "more". gh's search is by date, so
-    PRs are trimmed to the exact cutoff here. Since the list is newest first, if
-    trimming dropped anything, every PR after the cutoff was already fetched.
+    Fetches limit + 1 to tell "exactly limit" from "more". The search uses the exact
+    cutoff time, truncated to the second, so PRs are still trimmed locally.
     """
+    # With a cutoff gh uses search, so ask for newest first explicitly: the count
+    # below depends on it. Without one, gh's plain listing is already newest first.
     fetched = fetch_or_exit(
-        gh.list_prs, repo, state="open", limit=limit + 1, cutoff=cutoff, runner=runner
+        gh.list_prs, repo, state="open", limit=limit + 1, cutoff=cutoff, runner=runner,
+        sort="created-desc" if cutoff is not None else None, exact_cutoff=True,
     )
     open_prs = [pr for pr in fetched if is_at_or_after(pr.created_at, cutoff)]
-    if len(open_prs) < len(fetched) or len(open_prs) <= limit:
+    if len(open_prs) <= limit:
         return open_prs, False, None
 
-    # Truncated: the oldest open PR isn't in a newest-first list. Look it up oldest
-    # first. With a cutoff the first results can predate it by up to a day, so take
-    # `limit` of them and skip those.
+    # Truncated: the oldest open PR isn't in a newest-first list. Look it up oldest first.
     candidates = fetch_or_exit(
-        gh.list_prs, repo, state="open", limit=1 if cutoff is None else limit,
-        cutoff=cutoff, runner=runner, oldest_first=True,
+        gh.list_prs, repo, state="open", limit=1, cutoff=cutoff, runner=runner,
+        sort="created-asc", exact_cutoff=True,
     )
     oldest = next((pr for pr in candidates if is_at_or_after(pr.created_at, cutoff)), None)
-    # If all `limit` candidates predate the cutoff, fall back to the oldest seen.
-    return open_prs[:limit], True, oldest or min(open_prs, key=lambda pr: pr.created_at)
+    if oldest is None:
+        # Only if PRs closed between the two calls: use the oldest one fetched.
+        oldest = min(open_prs, key=lambda pr: pr.created_at)
+    return open_prs[:limit], True, oldest
 
 
 def register(app: typer.Typer, *, runner: gh.Runner | None, clock: Clock) -> None:

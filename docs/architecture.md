@@ -190,17 +190,17 @@ sequenceDiagram
         Report->>Metrics: parse_since(since, now)<br/>via since_cutoff (reports/_common.py)
         Metrics-->>Report: cutoff datetime (bad value → usage error, exit 2, gh never runs)
     end
-    Report->>GH: list_prs("owner/repo", state="open", limit=101, cutoff=cutoff)<br/>via fetch_open_prs → fetch_or_exit (limit + 1 to detect "more")
-    GH->>Proc: gh pr list --repo owner/repo --state open --limit 101<br/>--json number,title,author,createdAt,reviewDecision,url<br/>(+ --search "created:>=YYYY-MM-DD" with --since)
+    Report->>GH: list_prs("owner/repo", state="open", limit=101, cutoff=cutoff, exact_cutoff=True)<br/>via fetch_open_prs → fetch_or_exit (limit + 1 to detect "more")
+    GH->>Proc: gh pr list --repo owner/repo --state open --limit 101<br/>--json number,title,author,createdAt,reviewDecision,url<br/>(+ --search "created:>=YYYY-MM-DDTHH:MM:SSZ sort:created-desc" with --since:<br/>exact to the second, unlike prs, which searches by date)
     Proc-->>GH: stdout: JSON array, newest first
     GH->>Models: PullRequest.from_gh(item) for each item
     GH-->>Report: list[PullRequest]
     Report->>Metrics: is_at_or_after(created_at, cutoff) for each PR
-    opt more than limit PRs, none trimmed (list is truncated)
-        Report->>GH: list_prs(..., limit=1 (or limit with --since), cutoff=cutoff, oldest_first=True)
-        GH->>Proc: gh pr list ... --search "[created:>=YYYY-MM-DD ]sort:created-asc"
-        Proc-->>GH: stdout: oldest open PRs first
-        GH-->>Report: oldest_open_pr = first at or after the exact cutoff
+    opt more than limit PRs after trimming (list is truncated)
+        Report->>GH: list_prs(..., limit=1, cutoff=cutoff, sort="created-asc", exact_cutoff=True)
+        GH->>Proc: gh pr list ... --limit 1 --search "[created:>=YYYY-MM-DDTHH:MM:SSZ ]sort:created-asc"
+        Proc-->>GH: stdout: the oldest open PR
+        GH-->>Report: oldest_open_pr (empty only if PRs closed in between: oldest fetched)
     end
     Report->>GH: latest_release("owner/repo")<br/>via fetch_or_exit
     GH->>Proc: gh release view --repo owner/repo<br/>--json tagName,name,publishedAt,createdAt,isPrerelease,isDraft

@@ -284,22 +284,62 @@ def test_summary_fetches_the_oldest_pr_when_the_list_is_truncated(fixed_clock) -
                              "--limit", "1", *PR_JSON, "--search", "sort:created-asc"]
 
 
-def test_summary_oldest_pr_with_since_skips_prs_before_the_exact_cutoff(fixed_clock) -> None:
-    # --since 1d is 2026-01-14T12:00Z. gh searches from midnight that day, so the
-    # oldest-first lookup can start with PRs a few hours too old.
+def test_summary_oldest_pr_lookup_with_since_uses_the_exact_cutoff(fixed_clock) -> None:
+    # --since 1d is 2026-01-14T12:00Z. Searching by date alone returned PRs from
+    # earlier that day; if `limit` of them came first, the real oldest was missed.
     newest = json.dumps([pr_json(50, "2026-01-15T11:00:00Z"),
                          pr_json(49, "2026-01-15T10:00:00Z"),
                          pr_json(48, "2026-01-15T09:00:00Z")])
-    oldest = json.dumps([pr_json(30, "2026-01-14T06:00:00Z"),
-                         pr_json(31, "2026-01-14T18:00:00Z")])
+    oldest = json.dumps([pr_json(31, "2026-01-14T18:00:00Z")])
     fake = routed([newest, oldest])
     result = invoke(fake, fixed_clock, "summary", "acme/widgets", "--limit", "2",
                     "--since", "1d", "--json")
     assert result.exit_code == 0, result.output
     assert json.loads(result.output)["oldest_open_pr"]["number"] == 31
     lookup = fake.calls[1]
-    assert lookup[lookup.index("--search") + 1] == "created:>=2026-01-14 sort:created-asc"
-    assert lookup[lookup.index("--limit") + 1] == "2"
+    assert lookup[lookup.index("--search") + 1] == "created:>=2026-01-14T12:00:00Z sort:created-asc"
+    assert lookup[lookup.index("--limit") + 1] == "1"
+
+
+def test_summary_oldest_lookup_empty_falls_back_to_the_oldest_fetched(fixed_clock) -> None:
+    # Only if PRs close between the two calls. The oldest fetched one (including the
+    # extra limit+1th) is then the best guess.
+    newest = json.dumps([pr_json(50, "2026-01-15T11:00:00Z"),
+                         pr_json(49, "2026-01-15T10:00:00Z"),
+                         pr_json(48, "2026-01-15T09:00:00Z")])
+    fake = routed([newest, "[]"])
+    result = invoke(fake, fixed_clock, "summary", "acme/widgets", "--limit", "2", "--json")
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["oldest_open_pr"]["number"] == 48
+
+
+def test_summary_oldest_lookup_failure_exits_1(fixed_clock) -> None:
+    newest = json.dumps([pr_json(50, "2026-01-15T11:00:00Z"),
+                         pr_json(49, "2026-01-15T10:00:00Z"),
+                         pr_json(48, "2026-01-15T09:00:00Z")])
+    fake = routed()
+    fake.routes["pr list"] = [FakeGh(stdout=newest),
+                              FakeGh(returncode=1, stderr="HTTP 502: Bad Gateway")]
+    result = invoke(fake, fixed_clock, "summary", "acme/widgets", "--limit", "2")
+    assert result.exit_code == 1
+    assert "error: gh failed: HTTP 502: Bad Gateway" in result.output
+    assert "Open PRs" not in result.output
+    assert [call[:2] for call in fake.calls] == [["pr", "list"], ["pr", "list"]]
+
+
+def test_summary_more_prs_than_asked_for_are_still_capped(fixed_clock) -> None:
+    # Real gh obeys --limit; a runner that doesn't must not produce an uncapped count.
+    prs = json.dumps([pr_json(n, f"2026-01-15T{n:02d}:00:00Z") for n in (10, 9, 8, 7)]
+                     + [pr_json(1, "2026-01-13T12:00:00Z")])  # before the 1d cutoff
+    oldest = json.dumps([pr_json(7, "2026-01-15T07:00:00Z")])
+    fake = routed([prs, oldest])
+    result = invoke(fake, fixed_clock, "summary", "acme/widgets", "--limit", "2",
+                    "--since", "1d", "--json")
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.output)
+    assert data["open_prs"] == 2
+    assert data["open_prs_limit_reached"] is True
+    assert data["oldest_open_pr"]["number"] == 7
 
 
 # Finding 2: the latest release can sit behind more than RELEASE_LIMIT pre-releases.
@@ -407,7 +447,8 @@ def test_summary_since_filters_prs_but_not_the_latest_release(fake_gh_summary, f
                     "--json")
     assert result.exit_code == 0, result.output
     pr_call = fake_gh_summary.calls[0]
-    assert pr_call[pr_call.index("--search") + 1] == "created:>=2026-01-14"
+    # Exact cutoff time, and an explicit newest-first sort: N+ relies on the order.
+    assert pr_call[pr_call.index("--search") + 1] == "created:>=2026-01-14T12:00:00Z sort:created-desc"
     data = json.loads(result.output)
     assert data["open_prs"] == 1  # only #41 (3h old)
     assert data["oldest_open_pr"]["number"] == 41

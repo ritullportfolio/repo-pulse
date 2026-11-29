@@ -67,13 +67,14 @@ def list_prs(
     limit: int = 20,
     cutoff: datetime | None = None,
     runner: Runner | None = None,
-    oldest_first: bool = False,
+    sort: str | None = None,
+    exact_cutoff: bool = False,
 ) -> list[PullRequest]:
     """List pull requests, newest first. With repo=None, gh uses the current directory's repo.
 
-    With a `cutoff`, GitHub only returns PRs created on or after that UTC *date*;
-    the search has no finer precision, so callers trim to the exact time.
-    `oldest_first` sorts by creation date ascending instead.
+    With a `cutoff`, GitHub only returns PRs created on or after that UTC date, or,
+    with `exact_cutoff`, that UTC second. Either way callers trim to the exact time.
+    `sort` adds a search sort qualifier, e.g. "created-asc".
     """
     args = ["pr", "list"]
     if repo:
@@ -81,9 +82,11 @@ def list_prs(
     args += ["--state", state, "--limit", str(limit), "--json", ",".join(PR_FIELDS)]
     search = []
     if cutoff is not None:
-        search.append(f"created:>={cutoff.astimezone(timezone.utc).date().isoformat()}")
-    if oldest_first:
-        search.append("sort:created-asc")
+        utc = cutoff.astimezone(timezone.utc)
+        since = utc.strftime("%Y-%m-%dT%H:%M:%SZ") if exact_cutoff else utc.date().isoformat()
+        search.append(f"created:>={since}")
+    if sort is not None:
+        search.append(f"sort:{sort}")
     if search:
         args += ["--search", " ".join(search)]
 
