@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`repo-pulse` is a Python (>=3.11) CLI built with Typer that reports on GitHub repositories. All GitHub data comes from shelling out to the `gh` CLI; there is no direct API client and no token handling. The `prs`, `releases` and `summary` commands exist so far. `issues` and `activity` are planned (see `docs/architecture.md`).
+`repo-pulse` is a Python (>=3.11) CLI built with Typer that reports on GitHub repositories. All GitHub data comes from shelling out to the `gh` CLI; there is no direct API client and no token handling. The `prs`, `releases` and `summary` commands exist so far. `issues` and `activity` are planned (see `docs/architecture.md`). `scripts/digest_bot.py` is a separate, local-only script that sends `summary --json` output to Claude via the Claude Agent SDK (optional `digest` extra; its tests in `tests/test_digest_bot.py` stub the SDK, so CI doesn't install it).
 
 ## Commands
 
