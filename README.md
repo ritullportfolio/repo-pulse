@@ -50,3 +50,16 @@ Every report takes an optional `OWNER/REPO` (defaults to the config file's `defa
 - `prs` asks GitHub for PRs created on or after the cutoff's date, then trims to the exact time. Unless the cutoff is exactly midnight UTC (a plain date like `2026-10-01`), `--limit N` can return fewer than N PRs. Even `7d` counts back from the current time, not from midnight.
 - `releases` filters the `--limit` latest releases, so raise `--limit` to look further back.
 - `summary` applies `--since` to open PRs and to newer pre-releases/drafts, but always shows the latest release, however old it is.
+
+## Weekly digest (local only)
+
+`scripts/digest_bot.py` writes a 5-line weekly digest of `cli/cli` and `ritullportfolio/repo-pulse` to `digest.md` (gitignored). It runs `repo-pulse summary <repo> --since 7d --json` for each repo, then asks Claude for the digest through the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) with every tool, MCP server, skill and on-disk setting turned off. It stops before using an answer if the session reports any tool.
+
+```sh
+.venv/bin/pip install -e '.[dev,digest]'
+.venv/bin/python scripts/digest_bot.py            # --output PATH, --model ID, --verbose
+```
+
+- **Authentication:** the script holds no credentials. The SDK uses whatever `claude` is signed in with on this machine, so runs count against that Claude plan's limits. If `ANTHROPIC_API_KEY` is set, it is used instead, and the script says so. When the login expires, runs fail with `error: … (run claude auth login …)`.
+- **Personal, local use only.** Anthropic's Agent SDK terms don't allow offering claude.ai login in products, so don't package, share or schedule this in CI as-is. Switch it to an API key first.
+- **On failure** (repo-pulse, Claude, or a reply that isn't exactly 5 lines), it prints `error: …`, exits 1 and leaves any existing `digest.md` untouched.
