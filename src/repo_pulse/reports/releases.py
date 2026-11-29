@@ -12,7 +12,7 @@ from rich.table import Table
 from repo_pulse import gh
 from repo_pulse.metrics import Clock, is_at_or_after
 from repo_pulse.models import Release
-from repo_pulse.render import age_cell, age_fields, render_report
+from repo_pulse.render import age_cell, age_fields, gh_text, render_report
 from repo_pulse.reports._common import (
     JsonOpt,
     RepoArg,
@@ -61,8 +61,8 @@ def releases_table(releases: Sequence[Release], now: datetime, title: str) -> Ta
     table.add_column("Status", no_wrap=True)
     for r in releases:
         table.add_row(
-            r.tag,
-            r.name or "-",
+            gh_text(r.tag),
+            gh_text(r.name or "-"),
             age_cell(r.released_at, now),
             release_status(r),
         )
