@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "repo-pulse"
-version = "0.1.0"
+version = "1.0.0"
 description = "Quick health reports for GitHub repositories, powered by the gh CLI."
 requires-python = ">=3.11"
 dependencies = [
